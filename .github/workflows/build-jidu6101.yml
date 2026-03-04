@@ -1,0 +1,49 @@
+name: Build JIDU6101 Firmware
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: openwrt/openwrt
+          ref: master
+
+      - name: Fetch PR #22201 for JRouter AX6000 V1
+        run: |
+          git fetch origin pull/22201/head:pr22201
+          git checkout pr22201
+
+      - name: Update feeds
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Create minimal config for your device
+        run: |
+          cat > .config << EOF
+          CONFIG_TARGET_mediatek=y
+          CONFIG_TARGET_mediatek_filogic=y
+          CONFIG_TARGET_mediatek_filogic_DEVICE_jrouter_ax6000-v1=y
+          CONFIG_ALL_KMODS=n
+          CONFIG_ALL=n
+          CONFIG_PACKAGE_kmod-mt7915e=y
+          CONFIG_PACKAGE_luci=y
+          CONFIG_PACKAGE_luci-app-ttyd=y
+          EOF
+          make defconfig
+
+      - name: Download sources
+        run: make download -j4
+
+      - name: Build firmware (this takes 2-4 hours)
+        run: make -j2 V=s
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: JIDU6101-Firmware
+          path: bin/targets/mediatek/filogic/*-sysupgrade.bin
